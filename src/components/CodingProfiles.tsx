@@ -2,38 +2,79 @@
 
 import { Award, Activity, Code2, ExternalLink } from "lucide-react";
 import { Linkedin } from "@/components/SocialIcons";
+import { useEffect, useState } from "react";
 
 export default function CodingProfiles() {
-  const profiles = [
-    {
-      id: "leetcode",
-      title: "LeetCode",
-      icon: <Code2 className="w-6 h-6 text-amber-500" />,
-      url: "https://leetcode.com/u/abinaya_m/",
-      rank: "",
-      primaryMetric: { value: "70+", label: "Problems Solved" },
-      secondaryMetrics: [],
-      description: "Consistent problem solver with focused practice across core topics such as Arrays, Strings, Trees, and Dynamic Programming.",
-      extra: null,
-    },
-    // GitHub card removed per request
-    {
-      id: "linkedin",
-      title: "LinkedIn",
-      icon: <Linkedin className="w-6 h-6 text-sky-500" />,
-      url: "https://linkedin.com/in/abinaya-m",
-      rank: "",
-      primaryMetric: { value: "50+", label: "Connections" },
-      secondaryMetrics: [],
-      description: "Connecting with tech professionals and sharing project updates.",
-      extra: (
-        <div className="w-full mt-4 p-3 rounded-lg bg-sky-500/10 border border-sky-500/20 text-xs text-sky-400 flex items-center justify-between">
-          <span>Open to opportunities</span>
-          <Award className="w-4 h-4 animate-bounce" />
-        </div>
-      ),
-    },
-  ];
+  const [profiles, setProfiles] = useState<any[] | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  function getIconById(id: string) {
+    switch (id) {
+      case "leetcode":
+        return <Code2 className="w-6 h-6 text-amber-500" />;
+      case "linkedin":
+        return <Linkedin className="w-6 h-6 text-sky-500" />;
+      default:
+        return <Award className="w-6 h-6 text-amber-400" />;
+    }
+  }
+
+  useEffect(() => {
+    const endpoint = (process.env.NEXT_PUBLIC_GRAPHQL_ENDPOINT as string) || "/api/graphql";
+    const query = `
+      query CodingProfiles {
+        codingProfiles {
+          id
+          title
+          url
+          rank
+          primaryMetric { value label }
+          secondaryMetrics { label value color }
+          description
+          extraHtml
+        }
+      }
+    `;
+
+    async function fetchProfiles() {
+      try {
+        setLoading(true);
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ query }),
+        });
+        const json = await res.json();
+
+        if (json.errors) {
+          setError(json.errors.map((e: any) => e.message).join("; "));
+          setProfiles([]);
+        } else {
+          const data = json.data?.codingProfiles ?? [];
+          // Attach icons and any JSX extras
+          const mapped = data.map((p: any) => ({
+            ...p,
+            icon: getIconById(p.id),
+            extra: p.id === "linkedin" ? (
+              <div className="w-full mt-4 p-3 rounded-lg bg-sky-500/10 border border-sky-500/20 text-xs text-sky-400 flex items-center justify-between">
+                <span>Open to opportunities</span>
+                <Award className="w-4 h-4 animate-bounce" />
+              </div>
+            ) : null,
+          }));
+          setProfiles(mapped);
+        }
+      } catch (err: any) {
+        setError(err.message || String(err));
+        setProfiles([]);
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    fetchProfiles();
+  }, []);
 
   return (
     <section id="coding-profiles" className="py-20 relative bg-brand-dark/30">
@@ -53,7 +94,11 @@ export default function CodingProfiles() {
 
         {/* Profiles Grid */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 max-w-6xl mx-auto">
-          {profiles.map((profile) => (
+          {loading ? (
+            <div className="col-span-1 lg:col-span-2 text-center text-slate-400">Loading profiles…</div>
+          ) : error ? (
+            <div className="col-span-1 lg:col-span-2 text-center text-rose-400">{error}</div>
+          ) : (profiles || []).map((profile) => (
             <div
               key={profile.id}
               className="glass-card rounded-2xl p-6 flex flex-col justify-between border border-white/5 group relative"
